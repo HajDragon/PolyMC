@@ -47,6 +47,7 @@
 #include <QString>
 #include <QPoint>
 #include <QModelIndex>
+#include <QPointer>
 
 #include "BaseInstance.h"
 #include "QObjectPtr.h"
@@ -64,6 +65,9 @@ class BaseProfilerFactory;
 class InstanceView;
 class KonamiCode;
 class InstanceTask;
+
+class ServerManager;
+class ServersDialog;
 
 class MainWindow : public QMainWindow
 {
@@ -131,6 +135,8 @@ private slots:
     void checkForUpdates();
 
     void on_actionSettings_triggered();
+
+    void on_actionServers_triggered();
 
     void on_actionManageAccounts_triggered();
 
@@ -272,6 +278,10 @@ private:
     KonamiCode* secretEventFilter = nullptr;
 
     unique_qobject_ptr<NewsChecker> m_newsChecker;
+
+    // Owns running servers, so they outlive the Servers dialog.
+    ServerManager* m_servers = nullptr;
+    QPointer<ServersDialog> m_serversDialog;
 
     InstancePtr m_selectedInstance;
     QString m_currentInstIcon;

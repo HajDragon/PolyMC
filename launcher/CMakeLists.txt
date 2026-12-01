@@ -282,6 +282,8 @@ set(MINECRAFT_SOURCES
     minecraft/launch/VerifyJavaInstall.cpp
     minecraft/launch/VerifyJavaInstall.h
     minecraft/launch/AutoJava.cpp
+    servers/ServerManager.cpp
+    servers/ServerManager.h
     minecraft/launch/AutoJava.h
 
     minecraft/GradleSpecifier.h
@@ -830,6 +832,8 @@ SET(LAUNCHER_SOURCES
 
     # GUI - dialogs
     ui/dialogs/AboutDialog.cpp
+    ui/dialogs/ServersDialog.cpp
+    ui/dialogs/ServersDialog.h
     ui/dialogs/AboutDialog.h
     ui/dialogs/ProfileSelectDialog.cpp
     ui/dialogs/ProfileSelectDialog.h

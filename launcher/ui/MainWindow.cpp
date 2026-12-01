@@ -104,6 +104,8 @@
 #include "ui/dialogs/NewsDialog.h"
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/dialogs/AboutDialog.h"
+#include "ui/dialogs/ServersDialog.h"
+#include "servers/ServerManager.h"
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/IconPickerDialog.h"
 #include "ui/dialogs/CopyInstanceDialog.h"
@@ -278,6 +280,7 @@ public:
     // TranslatedAction actionRefresh;
     TranslatedAction actionCheckUpdate;
     TranslatedAction actionSettings;
+    TranslatedAction actionServers;
     TranslatedAction actionMoreNews;
     TranslatedAction actionManageAccounts;
     TranslatedAction actionLaunchInstance;
@@ -336,6 +339,7 @@ public:
     QMenu* fileMenu;
     QMenu* viewMenu;
     QMenu* profileMenu;
+    QMenu* serversMenu;
 
     TranslatedAction actionCloseWindow;
 
@@ -411,6 +415,14 @@ public:
             QT_TRANSLATE_NOOP("MainWindow", "Change settings."));
         actionSettings->setShortcut(QKeySequence::Preferences);
         all_actions.append(&actionSettings);
+
+        actionServers = TranslatedAction(MainWindow);
+        actionServers->setObjectName(QStringLiteral("actionServers"));
+        actionServers->setIcon(APPLICATION->getThemedIcon("status-running"));
+        actionServers.setTextId(QT_TRANSLATE_NOOP("MainWindow", "Ser&vers..."));
+        actionServers.setTooltipId(QT_TRANSLATE_NOOP(
+            "MainWindow", "Create and run Minecraft servers."));
+        all_actions.append(&actionServers);
 
         actionUndoTrashInstance = TranslatedAction(MainWindow);
         connect(actionUndoTrashInstance, &QAction::triggered, MainWindow,
@@ -532,6 +544,7 @@ public:
         mainToolBar->addAction(foldersButtonAction);
 
         mainToolBar->addAction(actionSettings);
+        mainToolBar->addAction(actionServers);
 
         helpMenu = new QMenu(MainWindow);
         helpMenu->setToolTipsVisible(true);
@@ -630,6 +643,9 @@ public:
         profileMenu = menuBar->addMenu(tr("&Profiles"));
         profileMenu->setSeparatorsCollapsible(false);
         profileMenu->addAction(actionManageAccounts);
+
+        serversMenu = menuBar->addMenu(tr("&Servers"));
+        serversMenu->addAction(actionServers);
 
         helpMenu = menuBar->addMenu(tr("&Help"));
         helpMenu->setSeparatorsCollapsible(false);
@@ -2497,6 +2513,20 @@ void MainWindow::newsButtonClicked()
     news_dialog.exec();
 }
 
+void MainWindow::on_actionServers_triggered()
+{
+    if (!m_servers)
+        m_servers = new ServerManager(this);
+    if (!m_serversDialog)
+    {
+        m_serversDialog = new ServersDialog(m_servers, this);
+        m_serversDialog->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    m_serversDialog->show();
+    m_serversDialog->raise();
+    m_serversDialog->activateWindow();
+}
+
 void MainWindow::on_actionAbout_triggered()
 {
     AboutDialog dialog(this);
@@ -2590,6 +2620,11 @@ void MainWindow::closeEvent(QCloseEvent* event)
     APPLICATION->settings()->set("MainWindowState", saveState().toBase64());
     APPLICATION->settings()->set("MainWindowGeometry",
                                  saveGeometry().toBase64());
+    // Closing the main window exits the app without deleting this window, so
+    // stop the servers now or they keep running in the background.
+    delete m_serversDialog;
+    delete m_servers;
+    m_servers = nullptr;
     event->accept();
     emit isClosing();
 }
