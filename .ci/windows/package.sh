@@ -20,7 +20,7 @@ mkzip() {
 		_id="${_id}-Portable"
 	fi
 
-	ZIP_NAME="PolyMC-Windows${_id}-${ARCH}-${VERSION}.zip"
+	ZIP_NAME="Siftium-Windows${_id}-${ARCH}-${VERSION}.zip"
 
 	cd "$_dir"
 	7z a -tzip "$ARTIFACTS_DIR/$ZIP_NAME" ./*
@@ -44,4 +44,4 @@ export PATH="$PATH:${MSYS2_LOCATION}/ucrt64/bin"
 cd "$INSTALL"
 makensis -NOCD "$BUILD/program_info/win_install.nsi"
 
-cp "$ROOTDIR"/*.exe "$ARTIFACTS_DIR/PolyMC-Windows-Setup-${ARCH}-${VERSION}.exe"
+cp "$ROOTDIR"/*.exe "$ARTIFACTS_DIR/Siftium-Windows-Setup-${ARCH}-${VERSION}.exe"

@@ -1,5 +1,12 @@
 # Build Instructions
 
-Build instructions are available on [the website](https://polymc.org/wiki/development/build-instructions/).
+Siftium Launcher builds like PolyMC, which it is based on: see PolyMC's
+[build instructions](https://polymc.org/wiki/development/build-instructions/).
 
-If you would like to contribute or fix an issue with the Build instructions you can do so [here](https://github.com/PolyMC/polymc.github.io/blob/master/src/wiki/development/build-instructions.md).
+On Windows, use MSYS2 UCRT64 with the packages from `.github/workflows/windows.yml`
+(including `qt6-declarative` and `qt6-shadertools`), then:
+
+```
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```

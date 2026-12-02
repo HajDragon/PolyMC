@@ -44,7 +44,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           submodules: 'true'
-          path: 'PolyMC-source'
+          path: 'Siftium-source'
 
       - name: Grab and store version
         run: echo "VERSION=$(git rev-parse --short=10 HEAD)" >> $GITHUB_ENV

@@ -3,15 +3,15 @@
 mkdir -p dist
 
 find . -type f \( \
-    -name "PolyMC*.tar.gz" -o \
-    -name "PolyMC*.exe" -o \
-    -name "PolyMC*.zip" -o \
-    -name "PolyMC*.AppImage*" \
+    -name "Siftium*.tar.gz" -o \
+    -name "Siftium*.exe" -o \
+    -name "Siftium*.zip" -o \
+    -name "Siftium*.AppImage*" \
 \) -not -path "./dist/*" -exec cp {} dist/ \;
 
 # mk source tarball
-mv PolyMC-source PolyMC-"${VERSION}"
-tar czf "dist/PolyMC-$VERSION.tar.gz" "PolyMC-${VERSION}"
+mv Siftium-source Siftium-"${VERSION}"
+tar czf "dist/Siftium-$VERSION.tar.gz" "Siftium-${VERSION}"
 
 echo "-- artifacts installed in $PWD/dist"
 

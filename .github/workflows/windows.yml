@@ -49,7 +49,7 @@ jobs:
           install: git
           pacboy: >-
             toolchain:p cmake:p extra-cmake-modules:p ninja:p 7zip:p
-            qt6-base:p qt6-svg:p
+            qt6-base:p qt6-svg:p qt6-declarative:p qt6-shadertools:p
             qt6-imageformats:p qt6-charts:p
             ccache:p
             quazip-qt6:p

@@ -10,7 +10,11 @@ function(MacOSIcon dir icon target)
         set(icns ${dir}/${icon}.icns)
         set(assets ${dir}/Assets.car)
 
-        set(files ${icns} ${assets})
+        set(files ${icns})
+        # Assets.car is compiled on macOS by .ci/actool.sh
+        if(EXISTS ${assets})
+            list(APPEND files ${assets})
+        endif()
     endif()
 
     set_source_files_properties(${files} PROPERTIES

@@ -6,8 +6,8 @@ ARTIFACTS_DIR="$PWD/artifacts"
 BUILD="$PWD/build"
 
 mkdir -p "$ARTIFACTS_DIR"
-_artifact="$ARTIFACTS_DIR/PolyMC-macOS${_id}-${VERSION}.tar.gz"
-EXE="$INSTALL/PolyMC.app/Contents/MacOS/polymc"
+_artifact="$ARTIFACTS_DIR/Siftium-macOS${_id}-${VERSION}.tar.gz"
+EXE="$INSTALL/Siftium.app/Contents/MacOS/siftium"
 
 cmake --install "$BUILD" --prefix "$INSTALL"
 

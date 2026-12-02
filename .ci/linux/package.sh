@@ -10,8 +10,8 @@ SHARUN="https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/refs/h
 cmake --install "$BUILDDIR" --prefix "${INSTALL}/usr"
 
 # variables to be used on quick-sharun and uruntime2appimage
-export ICON="$ROOTDIR/program_info/org.polymc.PolyMC.svg"
-export DESKTOP="$BUILDDIR/program_info/org.polymc.PolyMC.desktop"
+export ICON="$ROOTDIR/program_info/org.siftium.Siftium.svg"
+export DESKTOP="$BUILDDIR/program_info/org.siftium.Siftium.desktop"
 export OPTIMIZE_LAUNCH=1
 export DEPLOY_OPENGL=0
 export DEPLOY_VULKAN=0
@@ -23,15 +23,15 @@ fi
 
 export ADD_HOOKS
 export OUTPATH="$ARTIFACTS_DIR"
-export OUTNAME="PolyMC-Linux-$ARCH-$VERSION.AppImage"
-UPINFO="gh-releases-zsync|PolyMC|PolyMC|latest|PolyMC-Linux-${ARCH}-*.AppImage.zsync"
+export OUTNAME="Siftium-Linux-$ARCH-$VERSION.AppImage"
+UPINFO="gh-releases-zsync|HajDragon|PolyMC|latest|Siftium-Linux-${ARCH}-*.AppImage.zsync"
 
 export UPINFO
 
 # deploy
 curl -L --retry 30 "$SHARUN" -o quick-sharun
 chmod a+x quick-sharun
-./quick-sharun "${INSTALL}/usr/bin/polymc" "${INSTALL}/usr/share/"
+./quick-sharun "${INSTALL}/usr/bin/siftium" "${INSTALL}/usr/share/"
 
 # MAKE APPIMAGE WITH URUNTIME
 echo "-- Generating AppImage..."

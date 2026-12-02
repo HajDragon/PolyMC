@@ -4,9 +4,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 out=program_info
-_svg=org.polymc.PolyMC.Source.svg
-_icon="$out"/polymc.icon
-app_icon=polymc
+_svg=org.siftium.Siftium.Source.svg
+_icon="$out"/siftium.icon
+app_icon=siftium
 _composed="$_icon/Assets/$_svg"
 _svg="$out/$_svg"
 
