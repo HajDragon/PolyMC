@@ -20,11 +20,15 @@
 #include <QDialog>
 #include <QPair>
 
+class QCheckBox;
+class QGroupBox;
+class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
 class ServerManager;
+class Task;
 
 /** Lists dedicated servers and lets the user create, start and stop them. */
 class ServersDialog : public QDialog
@@ -39,6 +43,14 @@ private:
     void updateButtons();
     void showLog();
     void createServer();
+    void startServer();
+    void editProperties();
+    /** Sets up playit.gg as needed; returns the public address or empty. */
+    QString shareOnline(const QString& name, QString* error);
+    /** Links PolyMC to playit.gg, again replaces the current link. */
+    bool linkPlayit(QString* error, bool again);
+    /** Runs a task in a progress dialog, takes ownership of it. */
+    bool runTask(Task* task, QString* error);
     bool loadVersions();
 
     ServerManager* m_manager;
@@ -48,6 +60,11 @@ private:
     QPushButton* m_start;
     QPushButton* m_stop;
     QPushButton* m_folder;
+    QGroupBox* m_options;
+    QCheckBox* m_share;
+    QLabel* m_address;
+    QPushButton* m_copy;
+    QPushButton* m_relink;
     /** Release id and version JSON url, newest first. */
     QList<QPair<QString, QString>> m_versions;
 };

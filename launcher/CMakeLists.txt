@@ -284,6 +284,8 @@ set(MINECRAFT_SOURCES
     minecraft/launch/AutoJava.cpp
     servers/ServerManager.cpp
     servers/ServerManager.h
+    servers/PlayitManager.cpp
+    servers/PlayitManager.h
     minecraft/launch/AutoJava.h
 
     minecraft/GradleSpecifier.h

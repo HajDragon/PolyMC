@@ -26,11 +26,13 @@
 #include "FileSystem.h"
 #include "net/ChecksumValidator.h"
 #include "net/Download.h"
+#include "servers/PlayitManager.h"
 #include "settings/SettingsObject.h"
 
 static const QString METADATA_FILE = "polymc-server.json";
 
-ServerManager::ServerManager(QObject* parent) : QObject(parent)
+ServerManager::ServerManager(QObject* parent)
+    : QObject(parent), m_playit(new PlayitManager(this))
 {
 }
 
@@ -115,15 +117,7 @@ QString ServerManager::start(const QString& name)
     if (!QFile::exists(FS::PathCombine(dir, "server.jar")))
         return tr("Server '%1' has no server.jar.").arg(name);
 
-    int javaMajor = 8;
-    QFile metadata(FS::PathCombine(dir, METADATA_FILE));
-    if (metadata.open(QIODevice::ReadOnly))
-        javaMajor = QJsonDocument::fromJson(metadata.readAll())
-                        .object()
-                        .value("javaMajor")
-                        .toInt(8);
-
-    auto java = javaForMajor(javaMajor);
+    auto java = javaForMajor(metadata(name).value("javaMajor").toInt(8));
     auto process = new QProcess(this);
     process->setWorkingDirectory(dir);
     process->setProcessChannelMode(QProcess::MergedChannels);
@@ -135,9 +129,7 @@ QString ServerManager::start(const QString& name)
             {
                 append(name, tr("\n[PolyMC] Server stopped (exit code %1).\n")
                                  .arg(code));
-                m_processes.remove(name);
-                process->deleteLater();
-                emit stateChanged(name);
+                stopped(name, process);
             });
     connect(process, &QProcess::errorOccurred, this,
             [this, name, process](QProcess::ProcessError error)
@@ -146,18 +138,97 @@ QString ServerManager::start(const QString& name)
                     return;
                 append(name, tr("\n[PolyMC] Could not start Java: %1\n")
                                  .arg(process->errorString()));
-                m_processes.remove(name);
-                process->deleteLater();
-                emit stateChanged(name);
+                stopped(name, process);
             });
 
     m_processes.insert(name, process);
     append(name, tr("[PolyMC] Starting %1 with %2\n").arg(name, java));
-    // shortcut: fixed 2 GB heap and default port 25565, add per-server
-    // settings when users need more than one server running at once.
+    // shortcut: fixed 2 GB heap, add a per-server setting when users ask.
     process->start(java, {"-Xmx2G", "-jar", "server.jar", "nogui"});
     emit stateChanged(name);
     return {};
+}
+
+void ServerManager::stopped(const QString& name, QProcess* process)
+{
+    m_processes.remove(name);
+    process->deleteLater();
+    m_addresses.remove(name);
+    if (m_addresses.isEmpty())
+        m_playit->stopAgent();
+    emit stateChanged(name);
+}
+
+QJsonObject ServerManager::metadata(const QString& name) const
+{
+    QFile file(FS::PathCombine(serverDir(name), METADATA_FILE));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QJsonDocument::fromJson(file.readAll()).object();
+}
+
+bool ServerManager::writeMetadata(const QString& name, const QJsonObject& data)
+{
+    try
+    {
+        FS::write(FS::PathCombine(serverDir(name), METADATA_FILE),
+                  QJsonDocument(data).toJson());
+        return true;
+    }
+    catch (const Exception& e)
+    {
+        qWarning() << "Could not save server metadata:" << e.cause();
+        return false;
+    }
+}
+
+QString ServerManager::propertiesPath(const QString& name) const
+{
+    return FS::PathCombine(serverDir(name), "server.properties");
+}
+
+int ServerManager::port(const QString& name) const
+{
+    QFile file(propertiesPath(name));
+    if (file.open(QIODevice::ReadOnly))
+    {
+        for (auto& [key, value] :
+             parseProperties(QString::fromUtf8(file.readAll())))
+        {
+            if (key == "server-port" && value.toInt() > 0)
+                return value.toInt();
+        }
+    }
+    return 25565;
+}
+
+bool ServerManager::sharesOnline(const QString& name) const
+{
+    return metadata(name).value("playit").toBool();
+}
+
+void ServerManager::setSharesOnline(const QString& name, bool share)
+{
+    auto data = metadata(name);
+    data.insert("playit", share);
+    writeMetadata(name, data);
+}
+
+QString ServerManager::publicAddress(const QString& name) const
+{
+    return m_addresses.value(name);
+}
+
+void ServerManager::sharedAt(const QString& name, const QString& address)
+{
+    if (!isRunning(name))
+        return;
+    m_addresses.insert(name, address);
+    m_playit->startAgent();
+    append(name, tr("[PolyMC] Shared online with playit.gg, players can join "
+                    "at %1\n")
+                     .arg(address));
+    emit stateChanged(name);
 }
 
 void ServerManager::stop(const QString& name)
@@ -172,6 +243,122 @@ void ServerManager::sendCommand(const QString& name, const QString& command)
         append(name, "> " + command + "\n");
         process->write((command + "\n").toUtf8());
     }
+}
+
+// Java .properties escapes, as written by Properties.store().
+static QString unescapeProperty(const QString& text)
+{
+    QString result;
+    for (qsizetype i = 0; i < text.size(); ++i)
+    {
+        if (text[i] != '\\' || i + 1 >= text.size())
+        {
+            result += text[i];
+            continue;
+        }
+        auto c = text[++i];
+        if (c == 'u' && i + 4 < text.size())
+        {
+            bool ok = false;
+            auto code = text.mid(i + 1, 4).toUShort(&ok, 16);
+            if (ok)
+            {
+                result += QChar(code);
+                i += 4;
+                continue;
+            }
+        }
+        result += c == 't' ? QChar('\t') : c == 'n' ? QChar('\n') : c;
+    }
+    return result;
+}
+
+static QString escapePropertyValue(const QString& value)
+{
+    QString result;
+    for (qsizetype i = 0; i < value.size(); ++i)
+    {
+        auto c = value[i];
+        if (c == '\n')
+            result += "\\n";
+        else if (c == '\t')
+            result += "\\t";
+        else
+        {
+            if (c == '\\' || c == ':' || c == '=' || c == '#' || c == '!' ||
+                (c == ' ' && i == 0))
+                result += '\\';
+            result += c;
+        }
+    }
+    return result;
+}
+
+// shortcut: one key=value per line, no line continuations; Minecraft never
+// writes those in server.properties.
+static bool splitProperty(const QString& line, QString* key, QString* value)
+{
+    auto trimmed = line.trimmed();
+    if (trimmed.isEmpty() || trimmed.startsWith('#') || trimmed.startsWith('!'))
+        return false;
+    qsizetype sep = -1;
+    for (qsizetype i = 0; i < trimmed.size(); ++i)
+    {
+        if (trimmed[i] == '\\')
+            ++i;
+        else if (trimmed[i] == '=' || trimmed[i] == ':')
+        {
+            sep = i;
+            break;
+        }
+    }
+    *key = unescapeProperty(sep < 0 ? trimmed : trimmed.left(sep).trimmed());
+    *value = sep < 0 ? QString()
+                     : unescapeProperty(trimmed.mid(sep + 1).trimmed());
+    return true;
+}
+
+QList<QPair<QString, QString>> parseProperties(const QString& text)
+{
+    QList<QPair<QString, QString>> result;
+    QString key, value;
+    for (auto& line : text.split('\n'))
+    {
+        if (splitProperty(line, &key, &value))
+            result.append({key, value});
+    }
+    return result;
+}
+
+QString updateProperties(const QString& text,
+                         const QList<QPair<QString, QString>>& values)
+{
+    QHash<QString, QString> pending;
+    QStringList order;
+    for (auto& [key, value] : values)
+    {
+        if (!pending.contains(key))
+            order << key;
+        pending.insert(key, value);
+    }
+
+    QString normalized = text;
+    normalized.remove('\r');
+    QStringList lines = normalized.split('\n');
+    if (!lines.isEmpty() && lines.last().isEmpty())
+        lines.removeLast();
+    QString key, value;
+    for (auto& line : lines)
+    {
+        if (splitProperty(line, &key, &value) && pending.contains(key))
+            line = key + "=" + escapePropertyValue(pending.take(key));
+    }
+    for (auto& key : order)
+    {
+        if (pending.contains(key))
+            lines << key + "=" + escapePropertyValue(pending.take(key));
+    }
+    return lines.join('\n') + '\n';
 }
 
 ServerDownload parseServerDownload(const QByteArray& versionJson)

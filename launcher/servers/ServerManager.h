@@ -18,6 +18,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonObject>
 #include <QObject>
 #include <QProcess>
 #include <QStringList>
@@ -25,6 +26,8 @@
 #include "java/download/JavaRuntimeTasks.h"
 #include "net/NetJob.h"
 #include "tasks/Task.h"
+
+class PlayitManager;
 
 /**
  * Dedicated Minecraft servers, a C++ port of the core of auto-mcs
@@ -53,13 +56,35 @@ public:
     void stop(const QString& name);
     void sendCommand(const QString& name, const QString& command);
 
+    QString propertiesPath(const QString& name) const;
+    /** server-port from server.properties, 25565 if unset. */
+    int port(const QString& name) const;
+
+    /** Whether the server is shared online through a playit.gg tunnel. */
+    bool sharesOnline(const QString& name) const;
+    void setSharesOnline(const QString& name, bool share);
+    /** Public address while the server is shared, else empty. */
+    QString publicAddress(const QString& name) const;
+    /** Marks a running server as shared at this address and runs the agent. */
+    void sharedAt(const QString& name, const QString& address);
+
+    PlayitManager* playit() const
+    {
+        return m_playit;
+    }
+
 signals:
     void logAppended(const QString& name, const QString& text);
     void stateChanged(const QString& name);
 
 private:
     void append(const QString& name, const QString& text);
+    void stopped(const QString& name, QProcess* process);
+    QJsonObject metadata(const QString& name) const;
+    bool writeMetadata(const QString& name, const QJsonObject& metadata);
 
+    PlayitManager* m_playit;
+    QHash<QString, QString> m_addresses;
     QHash<QString, QProcess*> m_processes;
     QHash<QString, QString> m_logs;
 };
@@ -73,6 +98,15 @@ struct ServerDownload
 };
 /** Returns a download with an empty jarUrl when the version has no server. */
 ServerDownload parseServerDownload(const QByteArray& versionJson);
+
+/** Key/value pairs of a Java .properties file, in file order. */
+QList<QPair<QString, QString>> parseProperties(const QString& text);
+/**
+ * Returns the file text with the given values set: existing keys are changed
+ * in place (keeping comments and order), new keys are appended.
+ */
+QString updateProperties(const QString& text,
+                         const QList<QPair<QString, QString>>& values);
 
 /** Java that fits a Java major version: launcher-managed if possible. */
 QString javaForMajor(int major);
