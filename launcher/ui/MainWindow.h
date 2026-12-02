@@ -67,7 +67,8 @@ class KonamiCode;
 class InstanceTask;
 
 class ServerManager;
-class ServersDialog;
+class LauncherBridge;
+class SettingsBridge;
 
 class MainWindow : public QMainWindow
 {
@@ -76,12 +77,14 @@ class MainWindow : public QMainWindow
     class Ui;
 
 public:
+    void setSelectedInstanceById(const QString& id);
     explicit MainWindow(QWidget* parent = 0);
     ~MainWindow();
 
     bool eventFilter(QObject* obj, QEvent* ev) override;
     void closeEvent(QCloseEvent* event) override;
     void changeEvent(QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
     void checkInstancePathForProblems();
 
@@ -246,7 +249,6 @@ private:
     void activateInstance(InstancePtr instance);
     void setCatBackground(bool enabled);
     void updateInstanceToolIcon(QString new_icon);
-    void setSelectedInstanceById(const QString& id);
     void updateStatusCenter();
 
     void selectFirstInstance();
@@ -261,6 +263,7 @@ private:
     void onSuspendStatusChanged();
 
     void runModalTask(Task* task);
+    void setupGlassUi();
     void instanceFromInstanceTask(InstanceTask* task);
     void finalizeInstance(InstancePtr inst);
 
@@ -281,7 +284,8 @@ private:
 
     // Owns running servers, so they outlive the Servers dialog.
     ServerManager* m_servers = nullptr;
-    QPointer<ServersDialog> m_serversDialog;
+    LauncherBridge* m_launcher = nullptr;
+    SettingsBridge* m_settingsForm = nullptr;
 
     InstancePtr m_selectedInstance;
     QString m_currentInstIcon;

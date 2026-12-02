@@ -66,6 +66,7 @@
 #include "ui/WinDarkmode.h"
 #endif
 
+#include "ui/SplashScreen.h"
 #include "ui/setupwizard/SetupWizard.h"
 #include "ui/setupwizard/LanguageWizardPage.h"
 #include "ui/setupwizard/JavaWizardPage.h"
@@ -327,18 +328,6 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         dataPath = foo.absolutePath();
         adjustedBy = "Persistent data path";
 
-#ifdef Q_OS_LINUX
-        // TODO: this should be removed in a future version
-        // TODO: provide a migration path similar to macOS migration
-        QDir bar(FS::PathCombine(QStandardPaths::writableLocation(
-                                     QStandardPaths::GenericDataLocation),
-                                 "polymc"));
-        if (bar.exists())
-        {
-            dataPath = bar.absolutePath();
-            adjustedBy = "Legacy data path";
-        }
-#endif
 
 #ifndef Q_OS_MACOS
         if (QFile::exists(FS::PathCombine(m_rootPath, "portable.txt")))
@@ -514,8 +503,18 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     // Initialize application settings
     {
+        // No settings file yet: this is the first launch.
+        m_firstLaunch = !QFile::exists(BuildConfig.LAUNCHER_CONFIGFILE) &&
+                        !QFile::exists("polymc.cfg");
         m_settings.reset(
             new INISettingsObject(BuildConfig.LAUNCHER_CONFIGFILE, this));
+        // Keep settings from before the rename to Siftium (portable data).
+        if (!QFile::exists(BuildConfig.LAUNCHER_CONFIGFILE) &&
+            QFile::exists("polymc.cfg"))
+        {
+            QFile::copy("polymc.cfg", BuildConfig.LAUNCHER_CONFIGFILE);
+            m_settings->reload();
+        }
         // Updates
         // Multiple channels are separated by spaces
         m_settings->registerSetting("UpdateChannel",
@@ -930,12 +929,20 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     updateCapabilities();
 
-    if (createSetupWizard())
+    auto proceed = [this]
     {
+        if (!createSetupWizard())
+            performMainStartupAction();
+    };
+    // First launch: play the Siftium splash first.
+    if (m_firstLaunch)
+    {
+        auto splash = new SplashScreen(":/branding/siftium-splash.webp");
+        connect(splash, &SplashScreen::finished, this, proceed);
+        splash->show();
         return;
     }
-
-    performMainStartupAction();
+    proceed();
 }
 
 void Application::onIconsDirChanged(const Setting&, const QVariant& value)
@@ -1117,14 +1124,15 @@ void Application::performMainStartupAction()
         }
         auto response = QMessageBox::question(
             nullptr, tr("Curseforge Core API Key"),
-            tr("Should PolyMC try to fetch the Official Curseforge "
+            tr("Should %1 try to fetch the Official Curseforge "
                "Launcher's API Key? "
                "Using this key technically breaks Curseforge's Terms of "
-               "Service, but this distribution of PolyMC "
+               "Service, but %1 "
                "does not come with a Curseforge API key by default, so "
                "without this key or another valid API key, "
                "which you can always change in the settings, you won't be "
-               "able to download Curseforge modpacks."),
+               "able to download Curseforge modpacks.")
+                .arg(BuildConfig.LAUNCHER_DISPLAYNAME),
             QMessageBox::Yes | QMessageBox::No);
         if (response != QMessageBox::Yes)
         {
@@ -1341,7 +1349,7 @@ QIcon Application::getThemedIcon(const QString& name)
 {
     if (name == "logo")
     {
-        return QIcon(":/org.polymc.PolyMC.svg");
+        return QIcon(":/org.siftium.Siftium.svg");
     }
     return QIcon::fromTheme(name);
 }

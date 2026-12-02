@@ -104,7 +104,13 @@
 #include "ui/dialogs/NewsDialog.h"
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/dialogs/AboutDialog.h"
-#include "ui/dialogs/ServersDialog.h"
+#include "ui/EditorBridge.h"
+#include "ui/SettingsBridge.h"
+#include "ui/LauncherBridge.h"
+#include "ui/ServersBridge.h"
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQuickView>
 #include "servers/ServerManager.h"
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/IconPickerDialog.h"
@@ -1296,7 +1302,8 @@ MainWindow::MainWindow(QWidget* parent)
 
     // load the news
     {
-        m_newsChecker->reloadNews();
+        if (!BuildConfig.NEWS_RSS_URL.isEmpty())
+            m_newsChecker->reloadNews();
         updateNewsLabel();
     }
 
@@ -1340,6 +1347,42 @@ MainWindow::MainWindow(QWidget* parent)
     view->setFocus();
 
     retranslateUi();
+
+    setupGlassUi();
+}
+
+void MainWindow::setupGlassUi()
+{
+    // Siftium's liquid glass UI (ui/glass/MainView.qml) replaces the widgets
+    // on screen; the instance view and actions stay as its hidden machinery.
+    m_servers = new ServerManager(this);
+    m_launcher = new LauncherBridge(this);
+
+    auto quick = new QQuickView;
+    quick->setColor(QColor("#1a1030"));
+    quick->setResizeMode(QQuickView::SizeRootObjectToView);
+    quick->engine()->addImageProvider("instanceicon", new InstanceIconProvider);
+    quick->rootContext()->setContextProperty("launcher", m_launcher);
+    auto editor = new EditorBridge(this);
+    quick->engine()->addImageProvider("editor", new EditorImageProvider(editor));
+    quick->rootContext()->setContextProperty("editor", editor);
+    quick->rootContext()->setContextProperty(
+        "servers", new ServersBridge(m_servers, this));
+    m_settingsForm = new SettingsBridge(this);
+    quick->rootContext()->setContextProperty("settingsForm", m_settingsForm);
+    quick->setSource(QUrl("qrc:/glass/MainView.qml"));
+    for (auto& error : quick->errors())
+        qWarning() << "Glass UI:" << error.toString();
+
+    for (auto child :
+         ui->centralWidget->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
+        child->hide();
+    ui->centralLayout->addWidget(
+        QWidget::createWindowContainer(quick, ui->centralWidget), 1);
+    ui->statusBar->hide();
+    // No right-click menu to bring the old toolbars back.
+    setContextMenuPolicy(Qt::PreventContextMenu);
+    setMinimumSize(1000, 680);
 }
 
 // macOS always has a native menu bar, so these fixes are not applicable
@@ -1490,9 +1533,9 @@ void MainWindow::updateMainToolBar()
 {
     ui->menuBar->setVisible(
         APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
-    ui->mainToolBar->setVisible(
-        ui->menuBar->isNativeMenuBar() ||
-        !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
+    // The glass UI replaces the main toolbar; don't bring it back when
+    // settings close.
+    ui->mainToolBar->hide();
 }
 
 void MainWindow::selectFirstInstance()
@@ -2333,7 +2376,7 @@ void MainWindow::on_actionCreateShortcut_triggered()
     auto executable_path = APPLICATION->applicationFilePath();
     if (APPLICATION->isFlatpak())
     {
-        executable_path = "flatpak run org.polymc.PolyMC ";
+        executable_path = "flatpak run org.siftium.Siftium ";
     }
     auto instId = m_selectedInstance->id();
     auto icon = APPLICATION->windowIcon();
@@ -2515,16 +2558,7 @@ void MainWindow::newsButtonClicked()
 
 void MainWindow::on_actionServers_triggered()
 {
-    if (!m_servers)
-        m_servers = new ServerManager(this);
-    if (!m_serversDialog)
-    {
-        m_serversDialog = new ServersDialog(m_servers, this);
-        m_serversDialog->setAttribute(Qt::WA_DeleteOnClose);
-    }
-    m_serversDialog->show();
-    m_serversDialog->raise();
-    m_serversDialog->activateWindow();
+    m_launcher->setPage("servers");
 }
 
 void MainWindow::on_actionAbout_triggered()
@@ -2616,17 +2650,34 @@ void MainWindow::on_actionViewSelectedMCFolder_triggered()
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
+    // Apply glass Settings that are still open (and release their lock, so
+    // the state below is written). A page that refuses keeps the window.
+    if (m_settingsForm && !m_settingsForm->close())
+    {
+        event->ignore();
+        return;
+    }
     // Save the window state and geometry.
     APPLICATION->settings()->set("MainWindowState", saveState().toBase64());
     APPLICATION->settings()->set("MainWindowGeometry",
                                  saveGeometry().toBase64());
     // Closing the main window exits the app without deleting this window, so
     // stop the servers now or they keep running in the background.
-    delete m_serversDialog;
     delete m_servers;
     m_servers = nullptr;
     event->accept();
     emit isClosing();
+}
+
+void MainWindow::showEvent(QShowEvent* event)
+{
+    // The glass UI replaces the old toolbars. Hide them here: restoreState()
+    // runs after the constructor and shows the ones that were saved visible.
+    for (QToolBar* bar : {(QToolBar*)ui->mainToolBar,
+                          (QToolBar*)ui->instanceToolBar,
+                          (QToolBar*)ui->newsToolBar})
+        bar->hide();
+    QMainWindow::showEvent(event);
 }
 
 void MainWindow::changeEvent(QEvent* event)

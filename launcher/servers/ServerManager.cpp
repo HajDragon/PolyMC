@@ -106,7 +106,18 @@ void ServerManager::append(const QString& name, const QString& text)
     log += text;
     if (log.size() > MAX_LOG)
         log.remove(0, log.size() - MAX_LOG);
+
+    // Count players from whole lines; output can arrive mid-line.
+    auto& partial = m_partialLines[name];
+    partial += text;
+    auto lines = partial.split('\n');
+    partial = lines.takeLast();
+    int before = m_players.value(name);
+    for (auto& line : lines)
+        m_players[name] = qMax(0, m_players.value(name) + playerDelta(line));
     emit logAppended(name, text);
+    if (m_players.value(name) != before)
+        emit stateChanged(name);
 }
 
 QString ServerManager::start(const QString& name)
@@ -127,7 +138,7 @@ QString ServerManager::start(const QString& name)
     connect(process, &QProcess::finished, this,
             [this, name, process](int code, QProcess::ExitStatus)
             {
-                append(name, tr("\n[PolyMC] Server stopped (exit code %1).\n")
+                append(name, tr("\n[Siftium] Server stopped (exit code %1).\n")
                                  .arg(code));
                 stopped(name, process);
             });
@@ -136,13 +147,14 @@ QString ServerManager::start(const QString& name)
             {
                 if (error != QProcess::FailedToStart)
                     return;
-                append(name, tr("\n[PolyMC] Could not start Java: %1\n")
+                append(name, tr("\n[Siftium] Could not start Java: %1\n")
                                  .arg(process->errorString()));
                 stopped(name, process);
             });
 
     m_processes.insert(name, process);
-    append(name, tr("[PolyMC] Starting %1 with %2\n").arg(name, java));
+    m_started.insert(name, QDateTime::currentDateTimeUtc());
+    append(name, tr("[Siftium] Starting %1 with %2\n").arg(name, java));
     // shortcut: fixed 2 GB heap, add a per-server setting when users ask.
     process->start(java, {"-Xmx2G", "-jar", "server.jar", "nogui"});
     emit stateChanged(name);
@@ -152,6 +164,9 @@ QString ServerManager::start(const QString& name)
 void ServerManager::stopped(const QString& name, QProcess* process)
 {
     m_processes.remove(name);
+    m_players.remove(name);
+    m_started.remove(name);
+    m_partialLines.remove(name);
     process->deleteLater();
     m_addresses.remove(name);
     if (m_addresses.isEmpty())
@@ -182,24 +197,62 @@ bool ServerManager::writeMetadata(const QString& name, const QJsonObject& data)
     }
 }
 
+QString ServerManager::version(const QString& name) const
+{
+    return metadata(name).value("version").toString();
+}
+
+int ServerManager::players(const QString& name) const
+{
+    return m_players.value(name);
+}
+
+QDateTime ServerManager::startedAt(const QString& name) const
+{
+    return m_started.value(name);
+}
+
+int ServerManager::playerDelta(const QString& logLine)
+{
+    // "[12:00:00] [Server thread/INFO]: Steve joined the game". Player names
+    // are letters, digits and _, so chat like "<sam> joined the game" doesn't
+    // match.
+    static const QRegularExpression joined(
+        R"(\]: [A-Za-z0-9_]{1,16} joined the game\s*$)");
+    static const QRegularExpression left(
+        R"(\]: [A-Za-z0-9_]{1,16} left the game\s*$)");
+    if (joined.match(logLine).hasMatch())
+        return 1;
+    if (left.match(logLine).hasMatch())
+        return -1;
+    return 0;
+}
+
 QString ServerManager::propertiesPath(const QString& name) const
 {
     return FS::PathCombine(serverDir(name), "server.properties");
 }
 
-int ServerManager::port(const QString& name) const
+QString ServerManager::property(const QString& name, const QString& key,
+                                const QString& fallback) const
 {
     QFile file(propertiesPath(name));
     if (file.open(QIODevice::ReadOnly))
     {
-        for (auto& [key, value] :
+        for (auto& [k, value] :
              parseProperties(QString::fromUtf8(file.readAll())))
         {
-            if (key == "server-port" && value.toInt() > 0)
-                return value.toInt();
+            if (k == key && !value.isEmpty())
+                return value;
         }
     }
-    return 25565;
+    return fallback;
+}
+
+int ServerManager::port(const QString& name) const
+{
+    int port = property(name, "server-port").toInt();
+    return port > 0 ? port : 25565;
 }
 
 bool ServerManager::sharesOnline(const QString& name) const
@@ -225,7 +278,7 @@ void ServerManager::sharedAt(const QString& name, const QString& address)
         return;
     m_addresses.insert(name, address);
     m_playit->startAgent();
-    append(name, tr("[PolyMC] Shared online with playit.gg, players can join "
+    append(name, tr("[Siftium] Shared online with playit.gg, players can join "
                     "at %1\n")
                      .arg(address));
     emit stateChanged(name);
@@ -243,6 +296,40 @@ void ServerManager::sendCommand(const QString& name, const QString& command)
         append(name, "> " + command + "\n");
         process->write((command + "\n").toUtf8());
     }
+}
+
+QString ServerManager::removeServer(const QString& name)
+{
+    if (!servers().contains(name))
+        return tr("Server '%1' does not exist.").arg(name);
+
+    // Windows refuses to delete files a running server still has open, so
+    // shut it down first, the same way the destructor does.
+    if (auto process = m_processes.value(name))
+    {
+        process->write("stop\n");
+        if (!process->waitForFinished(30000))
+        {
+            process->kill();
+            process->waitForFinished(5000);
+        }
+    }
+
+    auto dir = serverDir(name);
+    if (!FS::deletePath(dir))
+        return tr("Could not delete the folder:\n%1\n\nClose anything that "
+                  "has files in it open and try again.")
+            .arg(dir);
+
+    // stopped() already cleaned up if the server was running; these are
+    // harmless otherwise and cover a server that was never started.
+    m_logs.remove(name);
+    m_addresses.remove(name);
+    m_players.remove(name);
+    m_started.remove(name);
+    m_partialLines.remove(name);
+    emit stateChanged(name);
+    return {};
 }
 
 // Java .properties escapes, as written by Properties.store().

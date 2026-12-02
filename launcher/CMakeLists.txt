@@ -834,8 +834,18 @@ SET(LAUNCHER_SOURCES
 
     # GUI - dialogs
     ui/dialogs/AboutDialog.cpp
-    ui/dialogs/ServersDialog.cpp
-    ui/dialogs/ServersDialog.h
+    ui/ServersBridge.cpp
+    ui/LauncherBridge.cpp
+    ui/EditorBridge.cpp
+    ui/FormWalker.cpp
+    ui/FormWalker.h
+    ui/SettingsBridge.cpp
+    ui/SettingsBridge.h
+    ui/EditorBridge.h
+    ui/LauncherBridge.h
+    ui/SplashScreen.cpp
+    ui/SplashScreen.h
+    ui/ServersBridge.h
     ui/dialogs/AboutDialog.h
     ui/dialogs/ProfileSelectDialog.cpp
     ui/dialogs/ProfileSelectDialog.h
@@ -1066,7 +1076,7 @@ target_precompile_headers(Launcher_logic PRIVATE
     <QVariant>
     <QWidget>
 )
-target_link_libraries(Launcher_logic
+target_link_libraries(Launcher_logic PUBLIC
     Launcher_murmur2
     nbt++
     ${ZLIB_LIBRARIES}
@@ -1077,12 +1087,12 @@ target_link_libraries(Launcher_logic
 )
 
 if (UNIX AND NOT CYGWIN AND NOT APPLE)
-    target_link_libraries(Launcher_logic
+    target_link_libraries(Launcher_logic PUBLIC
         gamemode
     )
 endif()
 
-target_link_libraries(Launcher_logic
+target_link_libraries(Launcher_logic PUBLIC
     Qt6::Core
     Qt6::Xml
     Qt6::Network
@@ -1090,9 +1100,38 @@ target_link_libraries(Launcher_logic
     Qt6::Gui
     Qt6::Widgets
     Qt6::Charts
+    Qt6::Quick
     ${Launcher_QT_LIBS}
 )
-target_link_libraries(Launcher_logic
+
+# Liquid glass UI (Qt Quick): QML, assets and the glass shader.
+qt_add_resources(Launcher_logic "glass_ui"
+    PREFIX "/glass"
+    BASE ui/glass
+    FILES
+        ui/glass/MainView.qml
+        ui/glass/InstanceView.qml
+        ui/glass/SettingsView.qml
+        ui/glass/Field.qml
+        ui/glass/ServersView.qml
+        ui/glass/Sky.qml
+        ui/glass/Glass.qml
+        ui/glass/Chip.qml
+        ui/glass/PillButton.qml
+        ui/glass/assets/siftium-spinner.svg
+)
+# Siftium branding used before the main resources are initialized (splash).
+qt_add_resources(Launcher_logic "siftium_branding"
+    PREFIX "/branding"
+    BASE resources/siftium
+    FILES resources/siftium/siftium-splash.webp
+)
+qt_add_shaders(Launcher_logic "glass_shaders"
+    PREFIX "/glass"
+    BASE ui/glass
+    FILES ui/glass/glass.frag
+)
+target_link_libraries(Launcher_logic PUBLIC
     QuaZip::QuaZip
     md4c
     LocalPeer
@@ -1106,16 +1145,15 @@ if(APPLE)
     file(ARCHIVE_EXTRACT INPUT ${CMAKE_BINARY_DIR}/Sparkle.tar.xz DESTINATION ${CMAKE_BINARY_DIR}/frameworks/Sparkle)
 
     find_library(SPARKLE_FRAMEWORK Sparkle "${CMAKE_BINARY_DIR}/frameworks/Sparkle")
-    target_link_libraries(Launcher_logic
+    target_link_libraries(Launcher_logic PUBLIC
         "-framework AppKit"
         "-framework Carbon"
         "-framework Foundation"
         "-framework ApplicationServices"
     )
-    target_link_libraries(Launcher_logic ${SPARKLE_FRAMEWORK})
+    target_link_libraries(Launcher_logic PUBLIC ${SPARKLE_FRAMEWORK})
 endif()
 
-target_link_libraries(Launcher_logic)
 
 add_executable(${Launcher_Name} MACOSX_BUNDLE WIN32 main.cpp ${LAUNCHER_RCS})
 target_link_libraries(${Launcher_Name} Launcher_logic)
@@ -1135,7 +1173,7 @@ endif()
 if (UNIX AND APPLE)
     # liquid glass icon
     include(MacOSIcon)
-    MacOSIcon(${PROJECT_SOURCE_DIR}/program_info polymc ${Launcher_Name})
+    MacOSIcon(${PROJECT_SOURCE_DIR}/program_info siftium ${Launcher_Name})
 endif()
 
 install(TARGETS ${Launcher_Name}
@@ -1253,6 +1291,23 @@ if(INSTALL_BUNDLE STREQUAL "full")
             )
         endif()
     endif()
+    # QML modules for the Servers screen: QtQml, QtQuick (top level only,
+    # not Controls & co.) and QtQuick.Effects. Qt finds them in <prefix>/qml.
+    set(QT_QML_DIR ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML})
+    install(
+        DIRECTORY "${QT_QML_DIR}/QtQml"
+        DESTINATION ${RESOURCES_DEST_DIR}/qml
+        COMPONENT Runtime
+        REGEX "\\.dSYM" EXCLUDE
+    )
+    install(
+        DIRECTORY "${QT_QML_DIR}/QtQuick/Effects"
+        DESTINATION ${RESOURCES_DEST_DIR}/qml/QtQuick
+        COMPONENT Runtime
+        REGEX "\\.dSYM" EXCLUDE
+    )
+    file(GLOB QT_QUICK_MODULE_FILES LIST_DIRECTORIES false "${QT_QML_DIR}/QtQuick/*")
+    install(FILES ${QT_QUICK_MODULE_FILES} DESTINATION ${RESOURCES_DEST_DIR}/qml/QtQuick COMPONENT Runtime)
     configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/install_prereqs.cmake.in"
         "${CMAKE_CURRENT_BINARY_DIR}/install_prereqs.cmake"

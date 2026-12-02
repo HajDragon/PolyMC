@@ -56,6 +56,23 @@ private slots:
         QVERIFY(QFile::exists(world));
     }
 
+    void test_playerDelta()
+    {
+        QCOMPARE(ServerManager::playerDelta(
+                     "[02:02:41] [Server thread/INFO]: arshia joined the game"),
+                 1);
+        QCOMPARE(ServerManager::playerDelta(
+                     "[02:03:49] [Server thread/INFO]: Sam_2 left the game\r"),
+                 -1);
+        // Chat quoting the phrase is not a join.
+        QCOMPARE(ServerManager::playerDelta(
+                     "[02:04:00] [Server thread/INFO]: <sam> joined the game"),
+                 0);
+        QCOMPARE(ServerManager::playerDelta(
+                     "[02:04:00] [Server thread/INFO]: Done (0.192s)!"),
+                 0);
+    }
+
     void test_parseProperties()
     {
         auto parsed = parseProperties(

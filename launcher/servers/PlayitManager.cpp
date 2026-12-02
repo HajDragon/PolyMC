@@ -307,7 +307,7 @@ void PlayitTunnelTask::gotTunnels(const QJsonObject& data)
             return;
         }
         setStatus(tr("One more step on playit.gg (opened in your browser):\n"
-                     "add a Minecraft Java tunnel for the agent \"PolyMC\" "
+                     "add a Minecraft Java tunnel for the agent \"Siftium\" "
                      "to local port %1.\n"
                      "PolyMC continues as soon as the tunnel exists.\n\n"
                      "No browser? Visit: %2")
@@ -361,7 +361,7 @@ void PlayitLinkTask::executeTask()
                     return;
                 m_url = match.captured();
                 DesktopServices::openUrl(QUrl(m_url));
-                setStatus(tr("Approve PolyMC on playit.gg in your browser.\n"
+                setStatus(tr("Approve Siftium on playit.gg in your browser.\n"
                              "If no browser opened, visit: %1")
                               .arg(m_url));
             });

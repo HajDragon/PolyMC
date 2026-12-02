@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <QDateTime>
 #include <QHash>
 #include <QJsonObject>
 #include <QObject>
@@ -56,7 +57,16 @@ public:
     void stop(const QString& name);
     void sendCommand(const QString& name, const QString& command);
 
+    /**
+     * Stops the server if it is running, then deletes its folder (world,
+     * logs and all). Returns an error message, empty on success.
+     */
+    QString removeServer(const QString& name);
+
     QString propertiesPath(const QString& name) const;
+    /** A value from server.properties, `fallback` if unset or missing. */
+    QString property(const QString& name, const QString& key,
+                     const QString& fallback = {}) const;
     /** server-port from server.properties, 25565 if unset. */
     int port(const QString& name) const;
 
@@ -73,6 +83,15 @@ public:
         return m_playit;
     }
 
+    /** Minecraft version the server was created with. */
+    QString version(const QString& name) const;
+    /** Players online, counted from the join/leave lines in the log. */
+    int players(const QString& name) const;
+    /** When the running server was started, invalid when stopped. */
+    QDateTime startedAt(const QString& name) const;
+    /** +1 for "<player> joined the game", -1 for "left the game", else 0. */
+    static int playerDelta(const QString& logLine);
+
 signals:
     void logAppended(const QString& name, const QString& text);
     void stateChanged(const QString& name);
@@ -87,6 +106,9 @@ private:
     QHash<QString, QString> m_addresses;
     QHash<QString, QProcess*> m_processes;
     QHash<QString, QString> m_logs;
+    QHash<QString, QString> m_partialLines;
+    QHash<QString, int> m_players;
+    QHash<QString, QDateTime> m_started;
 };
 
 /** Server facts read from a Mojang version JSON. */

@@ -230,6 +230,11 @@ public:
 
     void ShowGlobalSettings(class QWidget* parent,
                             QString open_page = QString());
+    // Used by the glass Settings page.
+    std::shared_ptr<GenericPageProvider> globalSettingsProvider() const
+    {
+        return m_globalSettingsProvider;
+    }
 
 signals:
     void updateAllowedChanged(bool status);
@@ -339,4 +344,5 @@ public:
     bool m_liveCheck = false;
     QUrl m_zipToImport;
     std::unique_ptr<QFile> logFile;
+    bool m_firstLaunch = false;
 };
